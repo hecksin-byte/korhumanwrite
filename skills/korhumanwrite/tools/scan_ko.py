@@ -10,7 +10,7 @@ ITEMS = {
     "01 A가 아니다, B다": [r"(단순한|단순히|그저|단지)\s[^.\n]{0,40}?(이|가)\s?(아니라|아닌|아닙니다|아니다)",
                          r"[가-힣]+(이|가) 아닙니다\.\s+[^.\n]{1,60}(입니다|습니다)\.",
                          r"[가-힣]+(이|가) 아니다\.\s+[^.\n]{1,60}다\.",
-                         r"단순한 [^.\n]{1,20}(을|를) 넘어"],
+                         r"단순한 [^.\n]{1,20}(을|를) 넘어", r"것이 아니라 "],
     "02 본론 미루기": [r"핵심은[^.\n]{0,12}(이겁니다|이것입니다|다음과 같습니다|간단합니다)",
                     r"(결론부터|솔직히|단도직입적으로|한마디로) (말하면|말씀드리면|말해서|말하자면)",
                     r"(중요한|주목할) (건|것은|점은)", r"(먼저|우선) 한 가지", r"(필요한 것은|관건은|핵심은) [^.\n]{0,30}(이다|입니다)\."],
@@ -154,7 +154,10 @@ def main(path):
     ends = re.findall(r"([가-힣]{2})[.!?](?=\s|$)", text)
     if ends:
         print(f"\nsentence endings (last 2 syllables): {Counter(ends).most_common(5)}")
-    sents = [s for s in re.split(r"(?<=[.!?])\s+", text) if re.search(r"[가-힣]", s)]
+    # Split per line first so a heading without a period is not glued to the next sentence,
+    # and count only pieces that end like a sentence.
+    sents = [s.strip() for ln in text.split("\n") for s in re.split(r"(?<=[.!?])\s+", ln)
+             if re.search(r"[가-힣]", s) and re.search(r"[.!?][\"'”’)\]]*\s*$", s)]
     if len(sents) > 5:
         L = [len(s) for s in sents]
         mean = sum(L) / len(L)
