@@ -13,7 +13,8 @@ ITEMS = {
                          r"단순한 [^.\n]{1,20}(을|를) 넘어"],
     "02 본론 미루기": [r"핵심은[^.\n]{0,12}(이겁니다|이것입니다|다음과 같습니다|간단합니다)",
                     r"(결론부터|솔직히|단도직입적으로|한마디로) (말하면|말씀드리면|말해서|말하자면)",
-                    r"(중요한|주목할) (건|것은|점은)", r"(먼저|우선) 한 가지", r"(필요한 것은|관건은|핵심은) [^.\n]{0,30}(이다|입니다)\."],
+                    r"(중요한|주목할) (건|것은|점은)", r"(먼저|우선) 한 가지", r"(필요한 것은|관건은|핵심은) [^.\n]{0,30}(이다|입니다)\.",
+                    r"(핵심|관건|요점)은 [^.\n]{0,60}에 있(다|습니다)\."],
     "03 없고 없고 결과만": [r"[가-힣]+도 없고[^.\n]{0,30}도 없", r"[가-힣]+ 없이, [가-힣 ]{0,15} 없이"],
     "04 비밀인 척": [r"아무도 (모르는|말해주지|알려주지|말하지)", r"(대부분|많은 사람|많은 분)[^.\n]{0,12}(모르는|놓치는|간과)",
                   r"(숨겨진|숨은) (비밀|진실|함정)", r"잘 알려지지 않은"],
@@ -25,7 +26,8 @@ ITEMS = {
     "09 셋으로 묶기": [r"[가-힣]{1,6}게, [가-힣]{1,6}게,? (그리고 |더 )?[가-힣]{1,6}게 "],
     "10 일상에서 안 쓰는 단어": [r"(지평을|여정|초석|청사진|견인하|견인했|톺아|방점을)"],
     "S 전환·범위 상승·결산": [r"[가-힣]+에서 [가-힣]+(으로|로)\s?(전환|이동|바뀌)", r"(을|를) 넘어 ", r"(이유다|이유입니다)\.",
-                         r"결국 [^.\n]{0,30}(이어진다|이어집니다)", r"보다는 [^.\n]{0,20}가깝"],
+                         r"결국 [^.\n]{0,30}(이어진다|이어집니다)", r"보다는 [^.\n]{0,20}가깝",
+                         r"(결국|즉|결과적으로) [^.\n]{0,80}셈(이다|입니다)\."],
     "T 번역투": [r"에 있어(서)? ", r"(을|를) 통해", r"(을|를) 가지고 있", r"되어진", r"에 의해 [가-힣]+(된|되)",
                r"(에서의|으로부터의|에로의)", r"(은|는) (명확하다|분명하다|명확합니다|분명합니다)"],
     "H 겹친 헤지": [r"(할|될|볼) 수 있을 것으로 (보인다|보입니다|예상)", r"가능성이 있을 수 있"],
@@ -37,6 +39,11 @@ ITEMS = {
     "A 초록 증가 어휘": [r"시사(한다|하며|하고|하는|하였|했|합니다)", r"확인되었다|확인되었으며|규명(하|했)", r"(구조적|실증적|제도적|통합적|체계적) "],
 }
 COMPILED = {k: [re.compile(p, re.M) for p in v] for k, v in ITEMS.items()}
+# Paragraph-level rule from ko-ai-tells.md 4.4: more than three sentence-initial connectives
+# in one paragraph (one line = one paragraph). Uses the C list only: KatFish human essays used
+# "또", "그런데", "그리고" at line start far more often than the LLM essays did.
+CLUSTER = "C4 한 문단 문두 접속어 4회 이상"
+ALL_ITEMS = list(ITEMS) + [CLUSTER]
 
 
 def scan(text):
@@ -64,7 +71,29 @@ def scan(text):
                 ctx = text[max(0, m.start() - 30):m.end() + 30].replace("\n", " ")
                 hits.add((line_of(m.start()), ctx))
         out[item] = sorted(hits)
+    out[CLUSTER] = []
+    for i, ln in enumerate(text.split("\n"), 1):
+        n = sum(len(rg.findall(ln)) for rg in COMPILED["C 문두 접속어"])
+        if n >= 4:
+            out[CLUSTER].append((i, f"{n} connectives: {ln[:50]}"))
     return out
+
+
+MD_BACKMATTER = re.compile(r"^(#+)\s*(참고\s?문헌|References|Bibliography|Works Cited|(생성형\s?)?AI\s?(활용|사용)\s?(고지|명시|밝힘))", re.I)
+
+
+def strip_md_backmatter(text):
+    """Blank Markdown sections headed 참고문헌/References or an AI-use disclosure, keeping line numbers."""
+    out, level = [], None
+    for ln in text.split("\n"):
+        h = re.match(r"^(#+)\s", ln)
+        if level and h and len(h.group(1)) <= level:
+            level = None
+        m = MD_BACKMATTER.match(ln)
+        if m:
+            level = len(m.group(1))
+        out.append("" if level else ln)
+    return "\n".join(out)
 
 
 TEX_SKIP = re.compile(r"\\begin\{(equation|align|gather|multline|eqnarray|displaymath|table|figure|"
@@ -111,6 +140,9 @@ def main(path):
     if path.lower().endswith(".tex"):
         text = strip_tex(text)
         print("(.tex: scanned prose only; preamble, display math, tables, figures, bibliography and comments skipped)")
+    elif path.lower().endswith(".md"):
+        text = strip_md_backmatter(text)
+        print("(.md: sections headed 참고문헌/References or an AI-use disclosure skipped)")
     print(f"hangul chars: {len(re.findall(r'[가-힣]', text))}")
     res = scan(text)
     for item, hits in res.items():

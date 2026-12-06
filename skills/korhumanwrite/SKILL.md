@@ -23,7 +23,7 @@ Fixed rules that override any pattern:
 
 1. **Scope.** Identify the file and genre. If the genre is not given and not obvious, ask once. If the user names a section, work on that section only.
 2. **Text.** Get plain UTF-8 text with line numbers.
-   - `.md`, `.txt`: read directly. Skip code, equations, tables, quotations and references.
+   - `.md`, `.txt`: read directly. Skip code, equations, tables, quotations and references. For `.md`, `scan_ko.py` skips sections headed 참고문헌/References or an AI-use disclosure (in testing, a disclosure sentence was the only frame hit).
    - `.tex`: pass the file itself to `scan_ko.py`. It blanks the preamble, display math, tables, figures, bibliography and comments and keeps line numbers. Do not scan the raw LaTeX another way: in testing, counting the bibliography and table text lowered the comma rate from 69 to 58 per 10k.
    - `.hwp`, `.hwpx`, `.docx`: get the text with any available reader (for example `pandoc -t plain`, or the user's own text export). These formats are report-only (step 6).
 3. **Scan.** Run `python -I tools/scan_ko.py <text.txt or file.tex>`. Its hits are candidates, not findings. The last line gives each item's hits per 10,000 Hangul characters.
@@ -31,6 +31,7 @@ Fixed rules that override any pattern:
    - Drop a hit when "써도 되는 경우", the genre table (section 6) or a fixed rule covers it. Keep single legitimate uses; fix clusters.
    - Comma (`P`), translationese (`T`), sentence-initial connectives (`C`) and vague modifiers (`F`) also appear in human writing. Treat them as density signals: compare the text's per-10k rate with the human rates in `ko-ai-tells.md` section 8 (KatFish measurements) before calling them a problem.
    - KatFish has no baseline for paper bodies. Methods and procedure sections join steps with "-고," in long sentences, so their comma rate runs high (a research-design term paper scored 69 per 10k). There, judge each comma by whether it marks a split in meaning or a breath, not by the rate alone.
+   - A connective cluster (`C4`) counts only the `C` list. Sentence-initial "또", "그런데", "그리고" were far more common in KatFish human essays than in LLM essays, so do not call them a cluster.
    - Read for content-level tells the scanner cannot see: general statements that fit any paper, unsourced judgments, unchecked citations or numbers, both-sides conclusions, empty "과제" slots.
    - Note the evidence strength (section 8) of the item behind each finding.
 5. **Show, then ask.** Present a table in Korean: 위치(줄), 원문, 문제(문서의 항목), 고칠 문장, 근거 강도.

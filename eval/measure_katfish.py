@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "skills" / "korhumanwrite" / "tools"))
-from scan_ko import ITEMS, scan  # noqa: E402
+from scan_ko import ALL_ITEMS as ITEMS, scan  # noqa: E402
 
 sys.stdout.reconfigure(encoding="utf-8")
 folder = Path(sys.argv[1])
