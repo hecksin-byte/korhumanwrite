@@ -23,17 +23,20 @@ Fixed rules that override any pattern:
 
 1. **Scope.** Identify the file and genre. If the genre is not given and not obvious, ask once. If the user names a section, work on that section only.
 2. **Text.** Get plain UTF-8 text with line numbers.
-   - `.md`, `.txt`, `.tex`: read directly. Skip code, equations, tables, quotations and references.
+   - `.md`, `.txt`: read directly. Skip code, equations, tables, quotations and references.
+   - `.tex`: pass the file itself to `scan_ko.py`. It blanks the preamble, display math, tables, figures, bibliography and comments and keeps line numbers. Do not scan the raw LaTeX another way: in testing, counting the bibliography and table text lowered the comma rate from 69 to 58 per 10k.
    - `.hwp`, `.hwpx`, `.docx`: get the text with any available reader (for example `pandoc -t plain`, or the user's own text export). These formats are report-only (step 6).
-3. **Scan.** Run `python -I tools/scan_ko.py <text.txt>`. Its hits are candidates, not findings. The last line gives each item's hits per 10,000 Hangul characters.
+3. **Scan.** Run `python -I tools/scan_ko.py <text.txt or file.tex>`. Its hits are candidates, not findings. The last line gives each item's hits per 10,000 Hangul characters.
 4. **Judge every candidate in context**, in this order: content → rhetorical frames → structure and formatting → sentence texture.
    - Drop a hit when "써도 되는 경우", the genre table (section 6) or a fixed rule covers it. Keep single legitimate uses; fix clusters.
    - Comma (`P`), translationese (`T`), sentence-initial connectives (`C`) and vague modifiers (`F`) also appear in human writing. Treat them as density signals: compare the text's per-10k rate with the human rates in `ko-ai-tells.md` section 8 (KatFish measurements) before calling them a problem.
+   - KatFish has no baseline for paper bodies. Methods and procedure sections join steps with "-고," in long sentences, so their comma rate runs high (a research-design term paper scored 69 per 10k). There, judge each comma by whether it marks a split in meaning or a breath, not by the rate alone.
    - Read for content-level tells the scanner cannot see: general statements that fit any paper, unsourced judgments, unchecked citations or numbers, both-sides conclusions, empty "과제" slots.
    - Note the evidence strength (section 8) of the item behind each finding.
 5. **Show, then ask.** Present a table in Korean: 위치(줄), 원문, 문제(문서의 항목), 고칠 문장, 근거 강도.
    - Fixes keep every fact, number, proper noun, quotation and the original degree of certainty. Never add facts, and do not spell out what the text only implies (for example, what a "메시지" says).
    - Where a fix needs content the text does not have, write `[확인 필요]` instead of inventing it.
+   - An unsourced "견해", "평가" or "지적" is a question for the author, not a word to swap. Mark it `[확인 필요]` and ask whose view it is. In testing, rewording "견해" as "해석" erased a possible outside source.
    - Ask once: apply all / apply selected (user lists numbers) / do not apply.
 6. **Apply only what was approved.**
    - Back up first: `<file folder>/backup/<name>_before_korhumanwrite_<YYYYMMDD>.<ext>`.
@@ -43,6 +46,7 @@ Fixed rules that override any pattern:
    - Read the changed lines back.
    - Compare the counts of digits, years and quoted strings before and after. They must match, except for text inside rows the user approved for deletion.
    - For each rewritten sentence, check that every item the original listed (each noun phrase in an enumeration, each condition) is still there. In testing, a merged ending once dropped one of three listed measures.
+   - Where a fix joins two predicates or moves a hedge, check each predicate's degree of certainty against the original. Digit counts do not catch this. In testing, "근거가 되고, ~ 도움이 될 수 있다" was rewritten so that "수 있다" also covered the first, asserted clause.
    - Rerun `scan_ko.py`. If a new hit sits inside a sentence you rewrote, your fix brought in a sibling pattern (in testing, "단순한 A가 아니라 B" was rewritten as "A를 넘어 B"). Rewrite that sentence again before reporting.
    - Report the before/after summary line.
 8. **Report in Korean under `## 결과`:** what changed (count by item), what was left on purpose and why, `[확인 필요]` items, the backup path, and what was not checked.

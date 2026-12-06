@@ -33,7 +33,7 @@ ITEMS = {
     "C 문두 접속어": [r"(?:(?<=[.!?] )|^)(또한|따라서|즉|나아가|이처럼|이는),? "],
     "P 쉼표(연결어미·접속부사 뒤)": [r"[가-힣](지만|고|며|면서|는데|므로|어서|아서),", r"(?:^|[.!?] )(그리고|그러나|그런데|그러므로|따라서|또한|하지만),"],
     "X 상투 마무리": [r"(결론적으로|요약하면|요약하자면)", r"(할 때입니다|할 때다|노력하겠습니다|기대된다|기대됩니다)\.",
-                  r"(지속적인 관심|과제도 남아|한계도 존재)"],
+                  r"(지속적인 관심|과제도 남아|한계도 존재)", r"도움이 될 (수 있|것)"],
     "A 초록 증가 어휘": [r"시사(한다|하며|하고|하는|하였|했|합니다)", r"확인되었다|확인되었으며|규명(하|했)", r"(구조적|실증적|제도적|통합적|체계적) "],
 }
 COMPILED = {k: [re.compile(p, re.M) for p in v] for k, v in ITEMS.items()}
@@ -67,9 +67,50 @@ def scan(text):
     return out
 
 
+TEX_SKIP = re.compile(r"\\begin\{(equation|align|gather|multline|eqnarray|displaymath|table|figure|"
+                      r"tabular|tabularx|longtable|thebibliography|verbatim|lstlisting)\*?\}")
+
+
+def strip_tex(text):
+    """Blank out non-prose lines of a LaTeX file (preamble, display math, tables,
+    figures, bibliography, comments) and drop markup, keeping line numbers."""
+    out, in_doc, skip_end = [], False, None
+    for ln in text.split("\n"):
+        s = ln.strip()
+        if not in_doc:
+            in_doc = s.startswith(r"\begin{document}")
+            out.append("")
+            continue
+        if skip_end:
+            if skip_end in s:
+                skip_end = None
+            out.append("")
+            continue
+        m = TEX_SKIP.search(s)
+        if m or s.startswith(r"\["):
+            end = r"\end{" + m.group(1) if m else r"\]"
+            if end not in s:
+                skip_end = end
+            out.append("")
+            continue
+        t = re.sub(r"(?<!\\)%.*", "", ln)
+        t = re.sub(r"\\\(.*?\\\)|\$[^$]*\$", "X", t)
+        t = re.sub(r"\\(cite[tp]?|ref|eqref|label)\{[^}]*\}", "", t)
+        t = re.sub(r"\\item\[([^\]]*)\]", r"\1", t)
+        for _ in range(3):
+            t = re.sub(r"\\[a-zA-Z]+\*?(\[[^\]]*\])?\{([^{}]*)\}", r"\2", t)
+        t = re.sub(r"\\[a-zA-Z]+\*?", "", t)
+        t = t.replace("~", " ").replace("\\%", "%").replace("``", '"').replace("''", '"').replace("--", "–")
+        out.append(t)
+    return "\n".join(out)
+
+
 def main(path):
     sys.stdout.reconfigure(encoding="utf-8")
     text = open(path, encoding="utf-8").read()
+    if path.lower().endswith(".tex"):
+        text = strip_tex(text)
+        print("(.tex: scanned prose only; preamble, display math, tables, figures, bibliography and comments skipped)")
     print(f"hangul chars: {len(re.findall(r'[가-힣]', text))}")
     res = scan(text)
     for item, hits in res.items():
@@ -79,9 +120,9 @@ def main(path):
                 print(f"  L{ln}: …{ctx}…")
             if len(hits) > 40:
                 print(f"  (+{len(hits) - 40} more)")
-    ends = re.findall(r"(다|요|죠|니다)\.", text)
+    ends = re.findall(r"([가-힣]{2})[.!?](?=\s|$)", text)
     if ends:
-        print(f"\nsentence endings: {Counter(ends).most_common(3)}")
+        print(f"\nsentence endings (last 2 syllables): {Counter(ends).most_common(5)}")
     sents = [s for s in re.split(r"(?<=[.!?])\s+", text) if re.search(r"[가-힣]", s)]
     if len(sents) > 5:
         L = [len(s) for s in sents]
